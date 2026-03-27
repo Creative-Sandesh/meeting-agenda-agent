@@ -4,10 +4,11 @@ from google.genai import types
 from datetime import date
 import os
 
-api_key= os.environ.get("Google_API_KEY")
+# api_key= os.environ.get("GEMINI_API_KEY")
+api_key = os.getenv("GOOGLE_API")
 if not api_key:
     raise ValueError("API is not in environment")
-client = genai.Client(api_key=api_key)
+client = genai.Client(api_key= api_key)
 
 
 SYSTEM_PROMPT = """
@@ -39,22 +40,35 @@ Rules:
 
 
 def read_input(path="meeting.txt"):
-    with open(path, 'r', encoding="utf-8") as f :
-        return f.read()
+    try:
+        with open(path, 'r', encoding="utf-8") as f :
+            return f.read()
+    except FileNotFoundError:
+        raise FileNotFoundError(f"File '{path}' not found. Please create it with meeting details.")
 
 def generate_agenda(meeting_text):
     full_content = f"{SYSTEM_PROMPT}\n\n{meeting_text}"
-    response = client.models.generate_content(
-        model="gemini-2.0-flash",
-        contents=full_content,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0.2,
+    try:
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=full_content,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.2,
+            )
         )
-    )
-    return json.loads(response.text)
+        return json.loads(response.text)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"API response is not valid JSON: {e}")
+    except Exception as e:
+        raise RuntimeError(f"Error generating agenda: {e}")
 
 def save_outputs(data):
+    required_keys = ['meeting_title', 'objective', 'total_duration_minutes', 'agenda']
+    for key in required_keys:
+        if key not in data:
+            raise ValueError(f"Missing required key in response: {key}")
+    
     with open("agenda.json", "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
     
